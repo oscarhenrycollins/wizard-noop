@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-app="wizard-noop">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>NOOP</title>
+  <script src="boot.js"></script>
+  <link rel="stylesheet" href="wizard-tokens.css">
+  <link rel="stylesheet" href="wizard-ui.css">
+  <link rel="stylesheet" href="standalone.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="wizard-try-features.css" id="wz-try-css">
+  <script defer src="/wizard-os-home/core/app-client.js"></script>
+  <script defer src="wizard-sheet.js"></script>
+  <script defer src="wizard-try-features.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="wz-app">
+    <header class="wz-head"><h1>NOOP</h1><p>Your WHOOP strap, through the NOOP phone app</p></header>
+    <main class="wz-scroll">
+      <section class="wz-sec" aria-labelledby="conn-h">
+        <h2 class="wz-sec-h" id="conn-h">Status</h2>
+        <div class="wz-conn">
+          <div class="wz-main"><b id="conn-line">Checking…</b><small id="conn-sub"></small></div>
+          <span id="conn-pill" class="wz-pill off">…</span>
+        </div>
+        <div class="wz-conn" id="battery" hidden>
+          <div class="wz-main"><b id="battery-line"></b><small id="battery-sub"></small></div>
+          <span id="battery-pill" class="wz-pill on"></span>
+        </div>
+        <ul class="wz-list" id="rows" aria-label="Data received"></ul>
+        <p class="noop-error" id="last-error" hidden></p>
+      </section>
+
+      <section class="wz-sec" aria-labelledby="setup-h">
+        <h2 class="wz-sec-h" id="setup-h">Connect NOOP</h2>
+        <div class="noop-field">
+          <label for="f-url">Endpoint URL</label>
+          <div class="wz-field-row">
+            <input class="wz-field" id="f-url" readonly spellcheck="false">
+            <button type="button" class="wz-button secondary" data-copy="f-url">Copy</button>
+          </div>
+        </div>
+        <div class="noop-field">
+          <label for="f-token">Bearer token</label>
+          <div class="wz-field-row">
+            <input class="wz-field" id="f-token" type="password" readonly spellcheck="false" autocomplete="off">
+            <button type="button" class="wz-button secondary" data-copy="f-token">Copy</button>
+          </div>
+          <small id="token-note" class="noop-note"></small>
+        </div>
+        <ol class="noop-steps">
+          <li>On your phone open <b>NOOP</b> › <b>Settings</b> › <b>Advanced</b> › <b>Self-hosted push</b>.</li>
+          <li>Paste the <b>Endpoint URL</b> and the <b>Bearer token</b>, then tap <b>Save destination</b>.</li>
+          <li>Tap <b>Test connection</b>. It should list all 12 data types.</li>
+          <li>Turn on <b>Enable automatic export</b>, then tap <b>Export now</b>.</li>
+        </ol>
+        <p class="noop-note">Keep Tailscale on on your phone. Health shows NOOP as its own source, next to WHOOP.</p>
+        <div class="wz-actions">
+          <a class="wz-button" href="/wizard-health/">Open Health</a>
+          <button type="button" class="wz-button secondary" id="regen">Regenerate token</button>
+        </div>
+      </section>
+
+      <section class="wz-sec" aria-label="More">
+        <ul class="wz-list"><li><button type="button" class="wz-row" id="open-settings"><span class="wz-main"><b>Settings</b></span></button></li></ul>
+      </section>
+    </main>
+    <p id="status" class="wz-status wz-sr" role="status" aria-live="polite"></p>
+  </div>
+
+  <dialog class="wz-sheet" id="sheet-regen" aria-labelledby="sr-h">
+    <h2 id="sr-h">Regenerate token?</h2>
+    <p>NOOP stops sending until you paste the new token into it. Data already here stays.</p>
+    <div class="wz-actions"><button type="button" class="wz-button" id="regen-go">Regenerate</button></div>
+  </dialog>
+
+  <dialog class="wz-sheet" id="sheet-reset" aria-labelledby="rs-h">
+    <h2 id="rs-h">Delete received data?</h2>
+    <p>Deletes everything NOOP sent here. On its next export NOOP sends the last 14 days again.</p>
+    <div class="wz-actions"><button type="button" class="wz-button" id="reset-go">Delete data</button></div>
+  </dialog>
+
+  <dialog class="wz-sheet" id="settings" aria-labelledby="settings-h">
+    <h2 id="settings-h">Settings</h2>
+    <section class="wz-sec" aria-label="About">
+      <ul class="wz-list">
+        <li class="wz-row"><span class="wz-main"><b>NOOP receiver</b><small id="about-version">Self-hosted push 1.0</small></span></li>
+        <li><button type="button" class="wz-row" id="open-reset"><span class="wz-main"><b>Delete received data</b><small>NOOP resends the last 14 days</small></span></button></li>
+      </ul>
+    </section>
+    <!-- Try new features: always the last thing in Settings (wizard-os docs/APP_SWITCHES.md). Hidden when the app has no switches. -->
+    <section class="wz-sec" id="try-features"></section>
+  </dialog>
+</body>
+</html>

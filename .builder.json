@@ -1,0 +1,8 @@
+{
+  "request": "Receive the NOOP phone app self-hosted push of WHOOP data and offer it to Health as its own source.",
+  "template": "hello-wizard",
+  "kind": "hello",
+  "rules": 2,
+  "state": "local_draft",
+  "name": "NOOP"
+}

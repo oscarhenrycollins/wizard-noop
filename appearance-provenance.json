@@ -1,0 +1,45 @@
+{
+  "schema": 3,
+  "component": "wizard-ui-appearance-v1",
+  "origin_repo": "https://github.com/humanitylabs-org/wizard-os",
+  "revision": "72f7a7de18709a4c950d73b0e844c33b3e46da33",
+  "source_thread": "wizard_1791807054943_dc70b2bccb22",
+  "license": "MIT",
+  "modified": false,
+  "files": {
+    "style/tokens.css": {
+      "destination": "web/wizard-tokens.css",
+      "sha256": "958ee7a4d70d7dc3dff3e0172b94cff3caf41999fa1c68b1cde68b57cba4177d"
+    },
+    "style/ui.css": {
+      "destination": "web/wizard-ui.css",
+      "sha256": "ba3ad8c73da43b0a2a25517168f9a021429e1087f5338d54fd8c8bc0425dc24d"
+    },
+    "style/boot.js": {
+      "destination": "web/boot.js",
+      "sha256": "105fead61e4c55d3d2512391f3dac8bb213fad5cee4ef81e14ed3a1177d8ed3b"
+    },
+    "style/sheet.js": {
+      "destination": "web/wizard-sheet.js",
+      "sha256": "6062134676fda28ec09419bc14e962b77dce905a0d57b0882d9ec960f67ea167"
+    },
+    "style/standalone-tokens.css": {
+      "destination": "web/standalone-tokens.css",
+      "sha256": "5e1c57ca8338052e066bd487054ef85e0693fc64ecbf7589335b85bae63353de"
+    },
+    "style/try-features.js": {
+      "destination": "web/wizard-try-features.js",
+      "sha256": "217b88e1e9f64bd8f159ec68a056ceecc8c6cb5c035ec812d521788367207025"
+    }
+  },
+  "gate_files": {
+    "style/check_style.py": {
+      "destination": "wam/style_check.py",
+      "sha256": "061cb2918666c98d88464d0a1a8fa076d016dabb6ebff12544244dc4b305f267"
+    },
+    "style/style-policy.json": {
+      "destination": "wam/style-policy.json",
+      "sha256": "41f50ad3499661e064455844db891cf53b290e1caadbc8c1fb627e4445364acf"
+    }
+  }
+}

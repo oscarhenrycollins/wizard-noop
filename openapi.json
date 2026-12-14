@@ -1,0 +1,184 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "NOOP self-hosted push receiver and health-data connector",
+    "version": "0.2.0"
+  },
+  "paths": {
+    "/push": {
+      "get": {
+        "summary": "NOOP push protocol 1.0 capabilities (Authorization: Bearer <token>; NOOP-Push-Accept-Version)",
+        "responses": {
+          "200": {
+            "description": "{type:capabilities, protocolVersion:'1.0', receiverStateId, streams (all 12 v1 streams)}"
+          },
+          "401": {
+            "description": "{type:error, protocolVersion, code:'unauthorized'}"
+          },
+          "406": {
+            "description": "no common protocol version"
+          }
+        }
+      },
+      "post": {
+        "summary": "One NOOP batch: application/x-ndjson, Content-Encoding gzip or identity, Authorization: Bearer <token>",
+        "responses": {
+          "200": {
+            "description": "Exact acknowledgement {protocolVersion,batchId,stream,deviceId,endCursor,acceptedRows,status:'accepted'}"
+          },
+          "400": {
+            "description": "malformed NDJSON or gzip"
+          },
+          "401": {
+            "description": "bad token"
+          },
+          "409": {
+            "description": "conflicting batchId/part or superseded generation"
+          },
+          "413": {
+            "description": "over 4 MiB decoded"
+          },
+          "415": {
+            "description": "not NDJSON"
+          },
+          "422": {
+            "description": "unsupported stream, version or invalid record"
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "summary": "wizard.health-data/1 status (never the token)",
+        "responses": {
+          "200": {
+            "description": "status"
+          }
+        }
+      }
+    },
+    "/api/days": {
+      "get": {
+        "summary": "wizard.health-data/1 normalized days (box-only)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "changed_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{contract, source, dataset, days, next_page, cursor}"
+          },
+          "403": {
+            "description": "proxied read refused"
+          }
+        }
+      }
+    },
+    "/api/setup": {
+      "get": {
+        "summary": "Endpoint URL, and the token only for requests through the owner's private-access proxy",
+        "responses": {
+          "200": {
+            "description": "{endpoint_url, token, token_visible}"
+          }
+        }
+      }
+    },
+    "/api/token/regenerate": {
+      "post": {
+        "summary": "New bearer token (NOOP needs the new one pasted)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ok:true}"
+          }
+        }
+      }
+    },
+    "/api/reset": {
+      "post": {
+        "summary": "Delete received data and rotate receiverStateId (NOOP resends a 14-day baseline)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "status"
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "summary": "Liveness",
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "summary": "MCP (box-only): health_data_status, health_data_sync, health_data_days",
+        "responses": {
+          "200": {
+            "description": "JSON-RPC"
+          }
+        }
+      }
+    }
+  }
+}

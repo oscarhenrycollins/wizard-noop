@@ -1,0 +1,43 @@
+{
+  "round_trip": [
+    {
+      "do": "GET /api/status",
+      "name": "status",
+      "expect": {
+        "contract": "wizard.health-data/1",
+        "source.id": "wizard-noop",
+        "status": "not_configured"
+      }
+    },
+    {
+      "do": "POST /api/reset",
+      "name": "reset rotates receiver state",
+      "body": {},
+      "expect": {
+        "counts.days": 0
+      },
+      "save": {
+        "ds": "dataset"
+      }
+    },
+    {
+      "do": "GET /api/days",
+      "name": "days empty",
+      "expect": {
+        "contract": "wizard.health-data/1",
+        "dataset": "{{ds}}",
+        "next_page": null
+      }
+    },
+    {
+      "restart": true
+    },
+    {
+      "do": "GET /api/days",
+      "name": "dataset survives restart",
+      "expect": {
+        "dataset": "{{ds}}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+/* NOOP-specific styles only. Everything shared (type, rows, fields, colours) comes from wizard-ui.css. */
+.noop-field { display: grid; gap: var(--wz-space-1); margin: 0 var(--wz-space-2) var(--wz-space-3); }
+.noop-field label { font-weight: 600; }
+.noop-field .wz-field { font-family: var(--wz-font-mono); min-width: 0; }
+.noop-note { display: block; margin: 0 var(--wz-space-2) var(--wz-space-2); color: var(--wz-text-secondary); }
+.noop-steps { margin: var(--wz-space-1) var(--wz-space-2) var(--wz-space-3); padding-left: var(--wz-space-4); display: grid; gap: var(--wz-space-2); }
+.noop-error { margin: var(--wz-space-2); color: var(--wz-warning); }
+.noop-field label { border: 0; padding: 0; }
+#rows { margin-top: var(--wz-space-2); }
+.noop-steps { padding-bottom: var(--wz-space-2); }
+#battery { margin-top: var(--wz-space-2); }
+#battery[hidden] { display: none; }
