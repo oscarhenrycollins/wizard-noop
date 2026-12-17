@@ -88,6 +88,14 @@
     <section class="wz-sec" aria-label="About">
       <ul class="wz-list">
         <li class="wz-row"><span class="wz-main"><b>NOOP receiver</b><small id="about-version">Self-hosted push 1.0</small></span></li>
+        <li class="noop-field">
+          <label for="f-maxhr">Max heart rate</label>
+          <div class="wz-field-row">
+            <input class="wz-field" id="f-maxhr" type="number" inputmode="numeric" min="120" max="230" placeholder="e.g. 185">
+            <button type="button" class="wz-button secondary" id="save-maxhr">Save</button>
+          </div>
+          <small class="noop-note" id="maxhr-note">Sets your activity zones: moderate from 40% and vigorous from 60% of your heart-rate reserve.</small>
+        </li>
         <li><button type="button" class="wz-row" id="open-reset"><span class="wz-main"><b>Delete received data</b><small>NOOP resends the last 14 days</small></span></button></li>
       </ul>
     </section>

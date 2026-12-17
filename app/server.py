@@ -39,7 +39,7 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parent.parent if '__file__' in globals() else Path(os.environ.get('APP_ROOT', '.')).resolve()
 DATA = Path(os.environ.get('DATA_DIR', ROOT / '.data'))
 APP_ID = 'wizard-noop'
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 PREFIX = '/' + APP_ID
 PORT = os.environ.get('PORT', '8850')
 CONTRACT = 'wizard.health-data/1'
@@ -118,10 +118,22 @@ SHA_RE = re.compile(r'^[0-9a-f]{64}$')
 ABS_SKIN_TEMP_MIN = 20.0
 MAX_SKIN_DELTA = 5.0
 
-# NOOP stores day and workout strain on its 0-100 "Effort" axis (WHOOP 0-21 Day Strain x 100/21, see NOOP's
-# WhoopCsvImporter). Health judges effort on WHOOP's 0-21 scale, so the load is NOOP's own conversion back.
-EFFORT_TO_STRAIN = 21.0 / 100.0
-LOAD = {'label': 'Strain', 'min': 0, 'max': 21, 'scale_max': 21, 'method': 'noop-effort-x21/100'}
+# 0.3.0: the day's load is a standard clinical measure computed here from the strap's raw heart rate, not NOOP's
+# Effort (a WHOOP-strain look-alike). Active minutes = moderate-to-vigorous physical activity (MVPA) by heart-rate
+# reserve (Karvonen; ACSM Guidelines 11th ed.: moderate 40-59 % HRR, vigorous >= 60 % HRR), counted per minute of
+# mean heart rate. The value is WHO moderate-equivalent minutes (WHO 2020: one vigorous minute = two moderate), so
+# the WHO adult goal of 150 a week is 22 a day. Resting HR = that night's sleeping resting HR from NOOP; max HR =
+# the owner's own (Settings), else Tanaka 208 - 0.7 x age. NOOP's Effort stays in extras.noop.effort.
+MOD_HRR, VIG_HRR = 0.40, 0.60
+WEEK_GOAL_MIN = 150
+DAY_GOAL_MIN = 22                     # 150 / 7, rounded up
+LOAD = {'label': 'Active minutes', 'short_label': 'Active min', 'unit': 'min', 'min': 0, 'max': None, 'scale_max': 120,
+        'goal': DAY_GOAL_MIN, 'week_goal': WEEK_GOAL_MIN, 'over_margin': 60,
+        # per recovery band: at least the WHO daily share; more is fine on a good day, a run-down day keeps it light
+        'targets': {'high': [DAY_GOAL_MIN, 150], 'medium': [DAY_GOAL_MIN, 90], 'low': [0, 45]},
+        'method': 'mvpa-hrr-who/1',
+        'note': 'Moderate-to-vigorous minutes from heart-rate reserve (moderate 40-59 %, vigorous 60 %+, vigorous counts '
+                'double, WHO). Goal 150 a week, 22 a day.'}
 SCALES = {'readiness': {'label': 'Charge', 'min': 0, 'max': 100}, 'sleep_score': None, 'load': dict(LOAD)}
 SOURCE = {'id': APP_ID, 'provider': 'noop', 'name': 'NOOP', 'app_path': PREFIX + '/'}
 
@@ -208,6 +220,8 @@ def db():
     CREATE TABLE IF NOT EXISTS stream_stats (stream TEXT PRIMARY KEY, n INTEGER, last_ts INTEGER, received_at TEXT);
     CREATE TABLE IF NOT EXISTS hr_days (day TEXT PRIMARY KEY, n INTEGER, avg REAL, max REAL);
     ''')
+    if 'mins' not in [x[1] for x in c.execute('PRAGMA table_info(hr_days)')]:
+        c.execute('ALTER TABLE hr_days ADD COLUMN mins TEXT')   # 0.3.0: per-minute mean HR histogram {bpm: minutes}
     return c
 
 
@@ -541,12 +555,17 @@ def _refresh_hr_days(c, days, offset, seq_box):
             continue
         r = c.execute('SELECT COUNT(*) n, AVG(v) a, MAX(v) m FROM samples WHERE stream=? AND ts>=? AND ts<? AND v>0',
                       (code, a, b)).fetchone()
-        new = (r['n'], round(r['a'], 1) if r['a'] is not None else None, r['m'])
-        old = c.execute('SELECT n, avg, max FROM hr_days WHERE day=?', (day,)).fetchone()
-        if old and (old['n'], old['avg'], old['max']) == new:
+        hist = {}
+        for x in c.execute('SELECT CAST(ROUND(AVG(v)) AS INTEGER) bpm FROM samples WHERE stream=? AND ts>=? AND ts<? '
+                           'AND v>0 GROUP BY ts/60', (code, a, b)):
+            hist[x['bpm']] = hist.get(x['bpm'], 0) + 1
+        new = (r['n'], round(r['a'], 1) if r['a'] is not None else None, r['m'],
+               json.dumps({str(k): hist[k] for k in sorted(hist)}, separators=(',', ':')) if hist else None)
+        old = c.execute('SELECT n, avg, max, mins FROM hr_days WHERE day=?', (day,)).fetchone()
+        if old and (old['n'], old['avg'], old['max'], old['mins']) == new:
             continue
         if r['n']:
-            c.execute('INSERT OR REPLACE INTO hr_days VALUES (?,?,?,?)', (day,) + new)
+            c.execute('INSERT OR REPLACE INTO hr_days (day, n, avg, max, mins) VALUES (?,?,?,?,?)', (day,) + new)
         else:
             c.execute('DELETE FROM hr_days WHERE day=?', (day,))
         # Mark the day changed only when it is a day Health already lists (it has day metrics, sleep or workouts).
@@ -774,10 +793,74 @@ def _band(score):
     return 'high' if score >= 67 else 'medium' if score >= 34 else 'low'
 
 
-def _load(effort):
-    if not _is_num(effort):
+def profile():
+    """The owner's max heart rate for the activity zones: {'max_hr', 'max_hr_from', 'age'}; max_hr None = not set."""
+    s = _read('profile.json')
+    age = s.get('age') if _is_int(s.get('age')) and 10 <= s['age'] <= 100 else None
+    if _is_int(s.get('max_hr')) and 120 <= s['max_hr'] <= 230:
+        return {'max_hr': s['max_hr'], 'max_hr_from': 'owner', 'age': age}
+    if age:
+        return {'max_hr': round(208 - 0.7 * age), 'max_hr_from': 'tanaka-age', 'age': age}
+    return {'max_hr': None, 'max_hr_from': None, 'age': None}
+
+
+def set_profile(body):
+    """POST /api/profile {max_hr?, age?}: null or '' clears a field. Every stored day is re-read by Health."""
+    s = _read('profile.json')
+    for k, lo, hi in (('max_hr', 120, 230), ('age', 10, 100)):
+        if k not in body:
+            continue
+        v = body[k]
+        if v in (None, ''):
+            s.pop(k, None)
+            continue
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            raise Problem(400, f'{k} must be a whole number.') from None
+        if not lo <= v <= hi:
+            raise Problem(400, f'{k} must be between {lo} and {hi}.')
+        s[k] = v
+    with LOCK:
+        _write('profile.json', s)
+        c = db()
+        try:
+            c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT 1 FROM days LIMIT 1').fetchone():
+                c.execute('UPDATE days SET changed_seq=?', (_seq_next(c),))
+            c.execute('COMMIT')
+        finally:
+            c.close()
+    return profile()
+
+
+def active_minutes(mins_json, rest_hr, max_hr):
+    """(moderate, vigorous) minutes from a day's per-minute HR histogram, or None when it cannot be judged."""
+    if not mins_json or not _is_num(rest_hr) or not _is_num(max_hr) or max_hr - rest_hr < 40:
         return None
-    return dict(LOAD, value=round(min(21.0, max(0.0, effort * EFFORT_TO_STRAIN)), 1))
+    try:
+        hist = {int(k): int(v) for k, v in json.loads(mins_json).items()}
+    except (ValueError, TypeError, AttributeError):
+        return None
+    res = max_hr - rest_hr
+    mod_lo, vig_lo = rest_hr + MOD_HRR * res, rest_hr + VIG_HRR * res
+    mod = sum(n for b, n in hist.items() if mod_lo <= b < vig_lo)
+    vig = sum(n for b, n in hist.items() if b >= vig_lo)
+    return mod, vig, round(mod_lo), round(vig_lo)
+
+
+def _vo2(max_hr, rest):
+    """Uth et al. 2004 estimate, VO2max ~ 15.3 x HRmax / HRrest (ml/kg/min). A rough screen, not a lab test."""
+    if not _is_num(max_hr) or not _is_num(rest) or rest <= 0:
+        return None
+    return _r(15.3 * max_hr / rest)
+
+
+def _load(am):
+    if not am:
+        return None
+    mod, vig = am[0], am[1]
+    return dict(LOAD, value=mod + 2 * vig)
 
 
 def _json_small(s):
@@ -801,7 +884,7 @@ def _n_workout(r):
     kcal = d.get('energyKcal')
     return {'id': hashlib.sha256((r['source_id'] + '|' + r['device_id'] + '|' + r['key']).encode()).hexdigest()[:16],
             'sport': key.get('sport') or 'activity', 'start': _iso(start), 'end': _iso(end),
-            'minutes': round(mins) if mins is not None else None, 'load': _load(d.get('strain')),
+            'minutes': round(mins) if mins is not None else None, 'load': None,
             'avg_hr_bpm': d.get('avgHr'), 'max_hr_bpm': d.get('maxHr'), 'calories_kcal': _r(kcal, 0),
             'energy_kj': None, 'distance_m': _r(d.get('distanceM'), 0), 'zones_min': None,
             'extras': {'noop': {'source': d.get('source'), 'effort': _r(d.get('strain')), 'steps': d.get('steps'),
@@ -849,9 +932,12 @@ def _skin_baselines(c, dates):
     return out
 
 
-def _n_day(day, rows, hr=None, skin_base=None):
+def _n_day(day, rows, hr=None, skin_base=None, rest_fallback=None, prof=None):
     dm = [r for r in rows if r['stream'] == 'dailyMetric']
     m = _pick(dm)['data'] if dm else {}
+    prof = prof or profile()
+    rest = m.get('restingHr') if _is_num(m.get('restingHr')) else rest_fallback
+    am = active_minutes(hr['mins'] if hr and 'mins' in hr.keys() else None, rest, prof['max_hr'])
     skin_c, skin_delta, skin_how = _skin(m, skin_base)
     sessions = sorted((r for r in rows if r['stream'] == 'sleepSession'), key=lambda r: json.loads(r['key'])['startTs'])
     dur = lambda r: r['data']['endTs'] - json.loads(r['key'])['startTs']
@@ -882,7 +968,7 @@ def _n_day(day, rows, hr=None, skin_base=None):
         'date': day, 'updated_at': max(stamps) if stamps else None, 'readiness': readiness,
         'hrv_ms': _r(m.get('avgHrv')), 'resting_hr_bpm': m.get('restingHr') if _is_num(m.get('restingHr')) else None,
         'spo2_pct': _r(m.get('spo2Pct')), 'skin_temp_c': skin_c, 'skin_temp_delta_c': skin_delta,
-        'respiratory_rate': _r(m.get('respRateBpm')), 'sleep': sleep, 'load': _load(m.get('strain')),
+        'respiratory_rate': _r(m.get('respRateBpm')), 'sleep': sleep, 'load': _load(am),
         'calories_kcal': None, 'energy_kj': None,
         'avg_hr_bpm': round(hr['avg']) if hr and hr['avg'] is not None else None,
         'max_hr_bpm': int(hr['max']) if hr and hr['max'] is not None else None,
@@ -893,7 +979,12 @@ def _n_day(day, rows, hr=None, skin_base=None):
                             'sleep_session_hrv_ms': _r(main['data'].get('avgHrv')) if main else None,
                             'sleep_session_resting_hr_bpm': main['data'].get('restingHr') if main else None,
                             'skin_temp_delta_method': skin_how,
-                            'hr_samples': hr['n'] if hr else None}},
+                            'hr_samples': hr['n'] if hr else None,
+                            'active': {'moderate_min': am[0], 'vigorous_min': am[1], 'moderate_from_bpm': am[2],
+                                       'vigorous_from_bpm': am[3], 'resting_hr_bpm': rest, 'max_hr_bpm': prof['max_hr'],
+                                       'max_hr_from': prof['max_hr_from']} if am else None,
+                            'vo2max_est': _vo2(prof['max_hr'], rest),
+                            'vo2max_method': 'uth-2004-hrmax-hrrest' if _vo2(prof['max_hr'], rest) else None}},
     }
 
 
@@ -906,9 +997,27 @@ def _build_days(c, dates):
                        "AND stream!='journal'", list(dates)):
         by[x['day']].append({'source_id': x['source_id'], 'device_id': x['device_id'], 'stream': x['stream'], 'key': x['key'],
                              'data': json.loads(x['data']), 'received_at': x['received_at']})
-    hr = {x['day']: x for x in c.execute(f'SELECT day, n, avg, max FROM hr_days WHERE day IN ({marks})', list(dates))}
+    hr = {x['day']: x for x in c.execute(f'SELECT day, n, avg, max, mins FROM hr_days WHERE day IN ({marks})', list(dates))}
     base = _skin_baselines(c, dates)
-    return [_n_day(d, by[d], hr.get(d), base.get(d)) for d in dates]
+    rests = _rest_fallbacks(c, dates)
+    prof = profile()
+    return [_n_day(d, by[d], hr.get(d), base.get(d), rests.get(d), prof) for d in dates]
+
+
+def _rest_fallbacks(c, dates):
+    """Median sleeping resting HR of the 14 nights before each date, for a day whose own night is missing."""
+    lo = (dt.date.fromisoformat(min(dates)) - dt.timedelta(days=14)).isoformat()
+    vals = {}
+    for x in c.execute("SELECT day, data FROM rows WHERE stream='dailyMetric' AND day>=? AND day<=?", (lo, max(dates))):
+        v = json.loads(x['data']).get('restingHr')
+        if _is_num(v) and 30 <= v <= 120:
+            vals.setdefault(x['day'], []).append(v)
+    out = {}
+    for d in dates:
+        start = (dt.date.fromisoformat(d) - dt.timedelta(days=14)).isoformat()
+        prior = [_median(v) for k, v in vals.items() if start <= k < d]
+        out[d] = _median(prior) if len(prior) >= 3 else None
+    return out
 
 
 def _page_token(d):
@@ -1008,7 +1117,7 @@ def status_info():
         'last_sync': push.get('last_push'), 'next_sync': None, 'sync_every_minutes': None,
         'history_from': span['a'], 'latest_date': span['b'],
         'counts': {'days': span['n'], 'sleeps': per['sleepSession'], 'workouts': per['workout']},
-        'error': f"Last push failed ({err['code']})." if err else None, 'scales': SCALES,
+        'error': f"Last push failed ({err['code']})." if err else None, 'scales': SCALES, 'profile': profile(),
         # receiver state, for this app's own screen (never the token)
         'push': {'protocol': PROTOCOL, 'streams': list(ORDER), 'rows': per, 'last_received': latest, 'devices': devices,
                  'battery': battery,
@@ -1221,6 +1330,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, status_info())
             if path == '/api/setup':
                 return self.send(200, setup_info(self))
+            if path == '/api/profile':
+                return self.send(200, profile())
             if path == '/api/days':
                 if self.forwarded():
                     return self.send(403, {'error': 'Health data reads are box-only.'})
@@ -1250,11 +1361,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(403, {'error': 'MCP is box-only.'})
                 out = rpc(self.body())
                 return self.send(202 if out is None else 200, out)
-            self.body()
+            self.body_cache = self.body()
             if path == '/api/token/regenerate':
                 return self.send(200, regenerate_token())
             if path == '/api/reset':
                 return self.send(200, reset_data())
+            if path == '/api/profile':
+                return self.send(200, set_profile(self.body_cache))
             self.send(404, {'error': 'Not found.'})
         except Problem as e:
             self.close_connection = True
@@ -1495,6 +1608,17 @@ def main():
                 if c.execute('SELECT 1 FROM days LIMIT 1').fetchone():
                     c.execute('UPDATE days SET changed_seq=?', (_seq_next(c),))
                 _meta_set(c, 'schema', 2)
+            if _meta_get(c, 'schema', 1) < 3:
+                # 0.3.0: day load becomes active minutes from a per-minute HR histogram; build it for every day still
+                # inside the raw-sample retention, then have readers refetch every day
+                off = _offset(c)
+                lo = int(time.time() - RAW_RETENTION_DAYS * 86400)
+                days = {_local_day(r['ts'], off) for r in c.execute(
+                    'SELECT DISTINCT (ts/3600)*3600 ts FROM samples WHERE stream=? AND ts>=?', (APPEND['hrSample']['code'], lo))}
+                _refresh_hr_days(c, days, off, [None])
+                if c.execute('SELECT 1 FROM days LIMIT 1').fetchone():
+                    c.execute('UPDATE days SET changed_seq=?', (_seq_next(c),))
+                _meta_set(c, 'schema', 3)
             prune(c, force=True)
             c.execute('COMMIT')
     finally:

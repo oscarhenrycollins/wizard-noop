@@ -4,8 +4,8 @@ id: wizard-noop
 name: NOOP
 type: external
 category: system
-version: 0.2.0
-summary: Receives your WHOOP data from the free NOOP phone app (self-hosted push) so Health gets Charge, sleep, effort and workouts.
+version: 0.3.0
+summary: Receives your WHOOP data from the free NOOP phone app (self-hosted push) so Health gets Charge, sleep, active minutes and workouts.
 tags: [data]
 license: MIT
 source: https://github.com/oscarhenrycollins/wizard-noop
@@ -55,7 +55,10 @@ beat-to-beat, blood-oxygen, skin-temperature, breathing and motion samples, stra
 records. Raw samples are kept 30 days (battery, events and journal a year) so storage stays bounded. The screen shows
 the strap's latest battery level. It offers the copy, read-only and box-only, to other apps through the `health-data` spot (contract
 `wizard.health-data/1`, see `docs/health-data-contract.md`); Health shows it as its own source next to WHOOP.
-Charge maps to readiness; NOOP's 0-100 Effort is converted back to WHOOP's 0-21 strain scale (x 21/100, NOOP's
-own conversion).
+Charge maps to readiness. The day's activity is a standard measure worked out here from the strap's raw heart rate,
+not a strain score: moderate (40-59 % of heart-rate reserve) and vigorous (60 %+) minutes, vigorous counted double as
+the WHO does, against the WHO goal of 150 a week (22 a day). Resting HR is that night's from NOOP; max HR is yours from
+Settings (or 208 - 0.7 x age). NOOP's own Effort score is still kept alongside, and a rough VO2max estimate
+(15.3 x max HR / resting HR) rides along for Health.
 
 Settings › Delete received data wipes the copy and starts a new receiver state, so NOOP resends the last 14 days.

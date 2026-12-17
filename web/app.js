@@ -113,14 +113,29 @@ el('reset-go').onclick = async () => {
 if (!window.WizardApp || WizardApp.version !== 1) {
   say('Wizard system functions are unavailable. Open this app through Wizard.', 'error');
 } else {
-  WizardApp.ready({ name: 'wizard-noop', version: '0.2.0' });
+  WizardApp.ready({ name: 'wizard-noop', version: '0.3.0' });
   WizardApp.back.register({ canGoBack: () => false, back: () => false });
 }
+
+function renderProfile(p) {
+  el('f-maxhr').value = p.max_hr_from === 'owner' ? p.max_hr : '';
+  el('maxhr-note').textContent = p.max_hr
+    ? 'Using ' + p.max_hr + ' bpm' + (p.max_hr_from === 'owner' ? '' : ' (from your age)') + '. Moderate activity starts at 40% and vigorous at 60% of your heart-rate reserve.'
+    : 'Set it to count active minutes. Moderate activity starts at 40% and vigorous at 60% of your heart-rate reserve.';
+}
+el('save-maxhr').onclick = async () => {
+  const v = el('f-maxhr').value.trim(), btn = el('save-maxhr');
+  btn.disabled = true;
+  try { renderProfile(await request('api/profile', { max_hr: v === '' ? null : Number(v) })); say('Saved. Health updates in a few minutes.', 'note'); }
+  catch (e) { say(e.message, 'error'); }
+  finally { btn.disabled = false; }
+};
 
 let tryFeatures = null;
 el('open-settings').onclick = () => {
   if (!tryFeatures && window.WzTryFeatures) tryFeatures = WzTryFeatures.mount(el('try-features'), { path: 'api/switches' });
   else if (tryFeatures) tryFeatures.reload();
+  request('api/profile').then(renderProfile).catch(() => {});
   WzSheet.open(el('settings'));
 };
 fetch('healthz').then(r => r.json()).then(h => { if (h.version) el('about-version').textContent = 'Self-hosted push 1.0 · v' + h.version; }).catch(() => {});

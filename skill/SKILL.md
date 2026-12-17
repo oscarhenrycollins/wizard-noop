@@ -1,7 +1,7 @@
 ---
 name: wizard-noop
 description: Use when the owner asks about NOOP, its push to the box, or setup. Health questions go to Health.
-version: 0.2.0
+version: 0.3.0
 author: Humanity Labs
 license: MIT
 metadata:
@@ -19,7 +19,7 @@ Receives the free NOOP phone app's self-hosted push (WHOOP strap data computed o
 - `health_data_sync` cannot pull anything: NOOP pushes after each strap sync, or when the owner taps Export now.
 - Streams: the receiver advertises all 12 NOOP v1 streams. Day metrics, sleep sessions, workouts and journal answers are 14-day window replacements; heart-rate, beat-to-beat (RR), SpO2, skin-temperature, breathing and motion (gravity) samples, strap battery and strap events are append streams. Raw samples are kept 30 days (`NOOP_RAW_RETENTION_DAYS`), battery/events/journal 365 days (`NOOP_LOG_RETENTION_DAYS`). `push.rows` and `push.last_received` show counts and last arrival per stream.
 - Strap battery: `health_data_status` → `push.battery` (`soc_pct`, `charging`, `mv`, `at`) is the latest reading NOOP sent. WHOOP's own API has no battery; this is the only source of it.
-- Mapping: NOOP's Charge = readiness (label "Charge"); NOOP's Effort (0-100) is shown as strain on WHOOP's 0-21 scale (x 21/100, NOOP's own conversion). NOOP has no sleep score or sleep need.
+- Mapping: NOOP's Charge = readiness (label "Charge"). The day's load is **Active minutes** (`method` `mvpa-hrr-who/1`), computed here from raw heart rate, not NOOP's Effort: minutes at 40-59 % heart-rate reserve (moderate) plus twice the minutes at 60 %+ (vigorous), WHO's moderate-equivalent; goal 150 a week = 22 a day; `extras.noop.active` has the split and the bpm cut-offs. Resting HR = that night's (else the 14-night median); max HR = `POST /api/profile {"max_hr": n}` or `{"age": n}` (Tanaka 208 - 0.7 x age); without either the load is null. NOOP's Effort stays in `extras.noop.effort`; `extras.noop.vo2max_est` is the Uth 2004 estimate (15.3 x max HR / resting HR), a rough screen. NOOP has no sleep score or sleep need.
 - Skin temperature: NOOP's `skinTempDevC` holds either an absolute wrist °C (value >= 20, NOOP's own rule) or a deviation from baseline. Absolute → `skin_temp_c`, with `skin_temp_delta_c` = value minus the median of the owner's previous 14 nights (needs 7 readings, else null). Deviation → `skin_temp_delta_c`. `extras.noop.skin_temp_delta_method` says which.
 - Day heart rate: `avg_hr_bpm`/`max_hr_bpm` come from heart-rate samples when NOOP sends them (`extras.noop.hr_samples` = count).
 - `health_data_days` is the raw contract read; use it only to check what the connector holds.
