@@ -4,7 +4,7 @@ id: wizard-noop
 name: NOOP
 type: external
 category: system
-version: 0.3.0
+version: 0.3.1
 summary: Receives your WHOOP data from the free NOOP phone app (self-hosted push) so Health gets Charge, sleep, active minutes and workouts.
 tags: [data]
 license: MIT

@@ -39,7 +39,7 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parent.parent if '__file__' in globals() else Path(os.environ.get('APP_ROOT', '.')).resolve()
 DATA = Path(os.environ.get('DATA_DIR', ROOT / '.data'))
 APP_ID = 'wizard-noop'
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 PREFIX = '/' + APP_ID
 PORT = os.environ.get('PORT', '8850')
 CONTRACT = 'wizard.health-data/1'
@@ -127,7 +127,7 @@ MAX_SKIN_DELTA = 5.0
 MOD_HRR, VIG_HRR = 0.40, 0.60
 WEEK_GOAL_MIN = 150
 DAY_GOAL_MIN = 22                     # 150 / 7, rounded up
-LOAD = {'label': 'Active minutes', 'short_label': 'Active min', 'unit': 'min', 'min': 0, 'max': None, 'scale_max': 120,
+LOAD = {'label': 'Active minutes', 'short_label': 'Active min', 'unit': 'min', 'min': 0, 'max': None, 'scale_max': 180,
         'goal': DAY_GOAL_MIN, 'week_goal': WEEK_GOAL_MIN, 'over_margin': 60,
         # per recovery band: at least the WHO daily share; more is fine on a good day, a run-down day keeps it light
         'targets': {'high': [DAY_GOAL_MIN, 150], 'medium': [DAY_GOAL_MIN, 90], 'low': [0, 45]},

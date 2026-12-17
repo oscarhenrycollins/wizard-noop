@@ -113,7 +113,7 @@ el('reset-go').onclick = async () => {
 if (!window.WizardApp || WizardApp.version !== 1) {
   say('Wizard system functions are unavailable. Open this app through Wizard.', 'error');
 } else {
-  WizardApp.ready({ name: 'wizard-noop', version: '0.3.0' });
+  WizardApp.ready({ name: 'wizard-noop', version: '0.3.1' });
   WizardApp.back.register({ canGoBack: () => false, back: () => false });
 }
 

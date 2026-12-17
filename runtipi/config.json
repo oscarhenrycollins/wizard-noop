@@ -10,8 +10,8 @@
     "system"
   ],
   "description": "Endpoint for the free NOOP phone app's Experimental self-hosted push (protocol 1.0). The app screen shows the endpoint URL and a bearer token to paste into NOOP on the phone; NOOP then pushes its day metrics, sleep sessions and workouts here over the owner's Tailscale. The copy is offered read-only to other apps on this box through the health-data contract; Health shows it as its own source.",
-  "tipi_version": 3,
-  "version": "0.3.0",
+  "tipi_version": 4,
+  "version": "0.3.1",
   "source": "https://github.com/oscarhenrycollins/wizard-noop",
   "exposable": false,
   "supported_architectures": [
